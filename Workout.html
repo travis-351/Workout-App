@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Workout Calendar</title>
+  <style>
+    :root {
+      --bg: #111;
+      --card: #1c1c1c;
+      --border: #333;
+      --text: #f0f0f0;
+      --muted: #999;
+      --accent: #e8e8e8;
+      --green: #4ade80;
+      --red: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 16px;
+      padding-bottom: 80px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .week-nav {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    button {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    button:active { opacity: 0.8; }
+
+    .day {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .day-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 16px;
+      cursor: pointer;
+    }
+
+    .day-title {
+      font-weight: 600;
+      font-size: 1rem;
+    }
+
+    .day-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .day-body {
+      display: none;
+      padding: 0 16px 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .day.open .day-body { display: block; }
+
+    .workout-desc {
+      white-space: pre-wrap;
+      font-size: 0.95rem;
+      margin: 12px 0;
+      color: #ddd;
+    }
+
+    .complete-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .complete-row input {
+      width: 20px;
+      height: 20px;
+    }
+
+    textarea, input[type="text"], input[type="number"] {
+      width: 100%;
+      background: #111;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      margin-top: 6px;
+    }
+
+    textarea { min-height: 90px; resize: vertical; }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .actions button {
+      flex: 1;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #111;
+      border: none;
+      font-weight: 600;
+    }
+
+    .btn-danger {
+      background: transparent;
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    .completed .day-title::after {
+      content: " ✓";
+      color: var(--green);
+    }
+
+    .rest .day-title { color: var(--muted); }
+
+    .footer-note {
+      margin-top: 28px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .edit-form label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 12px;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Workout Calendar</h1>
+    <div class="week-nav">
+      <button id="prevWeek">←</button>
+      <button id="nextWeek">→</button>
+    </div>
+  </header>
+
+  <div id="weekLabel" style="text-align:center; margin-bottom:16px; color:var(--muted); font-size:0.9rem;"></div>
+  <div id="days"></div>
+
+  <div class="footer-note">
+    Data is saved on this device only.<br>
+    Future: Garmin Connect integration can be added later.
+  </div>
+
+  <script>
+    // ===== Default weekly template (Norwegian Singles style) =====
+    const defaultTemplate = {
+      0: { // Sunday
+        title: "Rest",
+        duration: 0,
+        description: "Full rest day. Recovery is part of the plan."
+      },
+      1: { // Monday
+        title: "Easy Run",
+        duration: 50,
+        description: "Easy Zone 2 run.\nConversational pace.\nFocus on relaxed form."
+      },
+      2: { // Tuesday
+        title: "Sub-Threshold",
+        duration: 55,
+        description: "Norwegian Singles session\n\nWarm-up 15 min easy\n3 × 10 min @ sub-threshold\n(approx 6:40–6:50/mi based on 19:00 5K)\n1 min easy jog recovery\nCool-down 10 min\n\nStay controlled — finish with something left."
+      },
+      3: { // Wednesday
+        title: "Easy + Strength",
+        duration: 70,
+        description: "Easy Run – 40 min\n\n+ Strength (30 min):\n• Goblet or back squat 3×6–8\n• Romanian deadlift 3×6–8\n• Single-leg RDL or split squat 3×6/leg\n• Plank variations + side planks\n• Optional: light upper body (rows / push-ups)\n\nFocus on quality and control."
+      },
+      4: { // Thursday
+        title: "Sub-Threshold",
+        duration: 55,
+        description: "Norwegian Singles session\n\nWarm-up 12–15 min\n5 × 6 min @ sub-threshold\n(slightly faster than the 10s, still controlled)\n60–75 sec easy recovery\nCool-down 8–10 min"
+      },
+      5: { // Friday
+        title: "Easy Run",
+        duration: 45,
+        description: "Easy Zone 2 run.\nKeep it truly easy."
+      },
+      6: { // Saturday
+        title: "Long Easy Run",
+        duration: 90,
+        description: "Long easy run in Zone 2.\nBuild aerobic base.\nStay relaxed the entire time."
+      }
+    };
+
+    // ===== State =====
+    let currentWeekStart = getMonday(new Date());
+    let data = JSON.parse(localStorage.getItem("workoutData") || "{}");
+
+    function getMonday(d) {
+      d = new Date(d);
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      return new Date(d.setDate(diff));
+    }
+
+    function formatDate(d) {
+      return d.toISOString().slice(0, 10);
+    }
+
+    function addDays(date, days) {
+      const result = new Date(date);
+      result.setDate(result.getDate() + days);
+      return result;
+    }
+
+    function getDayData(dateStr) {
+      if (!data[dateStr]) {
+        const d = new Date(dateStr + "T12:00:00");
+        const template = defaultTemplate[d.getDay()];
+        data[dateStr] = {
+          title: template.title,
+          duration: template.duration,
+          description: template.description,
+          completed: false,
+          notes: ""
+        };
+      }
+      return data[dateStr];
+    }
+
+    function save() {
+      localStorage.setItem("workoutData", JSON.stringify(data));
+    }
+
+    // ===== Render =====
+    function render() {
+      const container = document.getElementById("days");
+      container.innerHTML = "";
+
+      const label = document.getElementById("weekLabel");
+      const end = addDays(currentWeekStart, 6);
+      label.textContent = `${currentWeekStart.toLocaleDateString(undefined, {month:"short", day:"numeric"})} – ${end.toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"})}`;
+
+      for (let i = 0; i < 7; i++) {
+        const date = addDays(currentWeekStart, i);
+        const dateStr = formatDate(date);
+        const dayData = getDayData(dateStr);
+        const dayName = date.toLocaleDateString(undefined, { weekday: "long" });
+
+        const dayEl = document.createElement("div");
+        dayEl.className = "day" + (dayData.completed ? " completed" : "") + (dayData.title === "Rest" ? " rest" : "");
+        dayEl.dataset.date = dateStr;
+
+        dayEl.innerHTML = `
+          <div class="day-header" onclick="toggleDay(this)">
+            <div>
+              <div class="day-title">${dayName} – ${dayData.title}</div>
+              <div class="day-meta">${dayData.duration > 0 ? dayData.duration + " min" : "Rest"} · ${date.toLocaleDateString(undefined, {month:"short", day:"numeric"})}</div>
+            </div>
+            <div style="font-size:1.2rem; color:var(--muted)">▾</div>
+          </div>
+          <div class="day-body">
+            <div class="workout-desc">${dayData.description}</div>
+
+            <div class="complete-row">
+              <input type="checkbox" ${dayData.completed ? "checked" : ""} onchange="toggleComplete('${dateStr}', this.checked)">
+              <label>Mark as complete</label>
+            </div>
+
+            <label style="font-size:0.8rem; color:var(--muted)">Notes</label>
+            <textarea onchange="updateNotes('${dateStr}', this.value)" placeholder="How did it feel? Any adjustments...">${dayData.notes || ""}</textarea>
+
+            <div class="actions">
+              <button onclick="startEdit('${dateStr}')">Edit Workout</button>
+            </div>
+
+            <div class="edit-form" id="edit-${dateStr}" style="display:none;">
+              <label>Title</label>
+              <input type="text" id="title-${dateStr}" value="${dayData.title}">
+
+              <label>Duration (minutes)</label>
+              <input type="number" id="duration-${dateStr}" value="${dayData.duration}">
+
+              <label>Description</label>
+              <textarea id="desc-${dateStr}">${dayData.description}</textarea>
+
+              <div class="actions">
+                <button class="btn-primary" onclick="saveEdit('${dateStr}')">Save Changes</button>
+                <button onclick="cancelEdit('${dateStr}')">Cancel</button>
+              </div>
+            </div>
+          </div>
+        `;
+        container.appendChild(dayEl);
+      }
+      save();
+    }
+
+    function toggleDay(header) {
+      const day = header.parentElement;
+      day.classList.toggle("open");
+    }
+
+    function toggleComplete(dateStr, checked) {
+      data[dateStr].completed = checked;
+      save();
+      render();
+    }
+
+    function updateNotes(dateStr, value) {
+      data[dateStr].notes = value;
+      save();
+    }
+
+    function startEdit(dateStr) {
+      document.getElementById(`edit-${dateStr}`).style.display = "block";
+    }
+
+    function cancelEdit(dateStr) {
+      document.getElementById(`edit-${dateStr}`).style.display = "none";
+    }
+
+    function saveEdit(dateStr) {
+      data[dateStr].title = document.getElementById(`title-${dateStr}`).value.trim() || "Workout";
+      data[dateStr].duration = parseInt(document.getElementById(`duration-${dateStr}`).value) || 0;
+      data[dateStr].description = document.getElementById(`desc-${dateStr}`).value;
+      save();
+      render();
+    }
+
+    // Navigation
+    document.getElementById("prevWeek").onclick = () => {
+      currentWeekStart = addDays(currentWeekStart, -7);
+      render();
+    };
+    document.getElementById("nextWeek").onclick = () => {
+      currentWeekStart = addDays(currentWeekStart, 7);
+      render();
+    };
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>
